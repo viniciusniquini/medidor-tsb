@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Medidor TSB — Índice Cefálico (IC) e CVAI — Offline</title>
+<meta name="description" content="Medidor TSB: app offline para calcular Índice Cefálico (IC) e CVAI a partir de foto do topo da cabeça do bebê.">
+<style>
+  :root {
+    --bg:#f7f7fb; --ink:#1f2430; --muted:#6c7280; --brand:#2c7be5;
+    --card:#ffffff; --ok:#22a06b; --warn:#e6a700; --bad:#d9534f; --line:#e5e7f0;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom:1px solid var(--line); padding: 14px 16px; }
+  h1 { margin: 0; font-size: clamp(16px, 2.6vw, 22px); }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .col { flex: 1 1 320px; min-width: 260px; }
+  .muted { color: var(--muted); }
+  label.btn { display: inline-flex; align-items: center; gap: 8px; background: var(--brand); color: #fff; padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+  input[type=file] { display: none; }
+  input[type=text], input[type=number], input[type=date] { width: 100%; padding: 10px 12px; border:1px solid var(--line); border-radius: 10px; font: inherit; background:#fff; }
+  .grid { display: grid; gap: 8px; }
+  .grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(180px,1fr)); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  button { border:1px solid var(--line); background:#fff; border-radius:10px; padding:10px 14px; cursor:pointer; font: inherit; }
+  button.primary { background: var(--brand); color:#fff; border-color: transparent; }
+  button.ghost { background: transparent; }
+  .seg { padding:6px 10px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; font-weight:600; }
+  .seg.active { background: var(--brand); color:#fff; border-color: transparent; }
+  .legend { display:flex; gap:10px; flex-wrap:wrap; }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:999px; border:1px solid var(--line); }
+  .dot { width:10px; height:10px; border-radius:50%; }
+  .canvasWrap { width: 100%; }
+  canvas { width: 100%; display:block; background:#000; border-radius:10px; cursor: crosshair; touch-action: none; }
+  .kv { display:grid; grid-template-columns: 1fr auto; gap:8px; align-items:center; }
+  .badge { padding:4px 8px; border-radius: 8px; font-weight:600; }
+  .ok { background:#e8f6f0; color:#106444; }
+  .warn { background:#fff6e0; color:#7a5a00; }
+  .bad { background:#fdebea; color:#8b1d18; }
+  .footnote { font-size:12px; color: var(--muted); }
+  .sectionTitle { margin: 0 0 8px 0; font-size: 16px; }
+  @media (hover:none) { /* improve tap targets on phones */ .seg, button, label.btn { padding: 12px 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Medidor TSB — IC e CVAI (funciona offline)</h1>
+</header>
+
+<main>
+  <!-- Dados do bebê / medida -->
+  <section class="card">
+    <h2 class="sectionTitle">Dados da medida</h2>
+    <div class="grid cols-3">
+      <div>
+        <label class="muted" for="nome">Nome do bebê</label>
+        <input id="nome" type="text" placeholder="Ex.: Ana Clara">
+      </div>
+      <div>
+        <label class="muted" for="idade">Idade</label>
+        <input id="idade" type="text" placeholder="Ex.: 3 meses">
+      </div>
+      <div>
+        <label class="muted" for="dataMedida">Data da medida</label>
+        <input id="dataMedida" type="date" value="2025-08-09">
+      </div>
+    </div>
+  </section>
+
+  <!-- Instruções + Ferramentas -->
+  <section class="card">
+    <div class="row">
+      <div class="col">
+        <p><strong>Orientação para a foto (topo):</strong> bebê deitado, cabeça centralizada, olhar para cima, luz uniforme e sem sombras. Mantenha o celular na vertical, diretamente acima da cabeça.</p>
+        <p><strong>Onde marcar:</strong></p>
+        <ul>
+          <li><b>Linha A – Largura biparietal:</b> pontos mais largos dos lados da cabeça (eminências parietais), esquerda ↔ direita.</li>
+          <li><b>Linha B – Comprimento A–P:</b> ponto mais anterior (região frontal/linha da testa vista do topo) ↔ ponto mais posterior (occipital mais projetado).</li>
+          <li><b>D1 – Diagonal:</b> <u>testa direita</u> → <u>occipital esquerdo</u>.</li>
+          <li><b>D2 – Diagonal:</b> <u>testa esquerda</u> → <u>occipital direito</u>.</li>
+        </ul>
+      </div>
+      <div class="col">
+        <div class="toolbar">
+          <label class="btn" for="file">Carregar foto</label>
+          <input id="file" type="file" accept="image/*">
+          <button id="reset" class="ghost">Limpar pontos</button>
+          <button id="undo">Desfazer</button>
+          <button id="calc" class="primary">Calcular</button>
+        </div>
+        <div style="margin-top:8px" class="legend">
+          <span class="chip"><span class="dot" style="background:#00d2ff"></span> A Largura</span>
+          <span class="chip"><span class="dot" style="background:#8a6cff"></span> B Comprimento</span>
+          <span class="chip"><span class="dot" style="background:#2ecc71"></span> D1 Testa dir → Occip esq</span>
+          <span class="chip"><span class="dot" style="background:#ff8a5b"></span> D2 Testa esq → Occip dir</span>
+        </div>
+        <div style="margin-top:8px">
+          <button class="seg active" data-seg="A">Marcar A (largura)</button>
+          <button class="seg" data-seg="B">Marcar B (comprimento)</button>
+          <button class="seg" data-seg="D1">Marcar D1 (testa dir → occip esq)</button>
+          <button class="seg" data-seg="D2">Marcar D2 (testa esq → occip dir)</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Canvas -->
+  <section class="card">
+    <div class="canvasWrap">
+      <canvas id="canvas"></canvas>
+    </div>
+    <p class="muted">Toque/clique na imagem para criar ou arrastar pontos. Cada segmento precisa de <b>2 pontos</b>. A foto é exibida sem distorção (proporção preservada).</p>
+  </section>
+
+  <!-- Resultados -->
+  <section class="card">
+    <h2 class="sectionTitle">Resultados</h2>
+    <div class="grid" style="gap:10px">
+      <div class="kv"><div>Nome / Idade / Data</div><div><span id="meta">—</span></div></div>
+      <div class="kv"><div>Índice Cefálico (IC)</div><div><span id="ci">—</span></div></div>
+      <div class="kv"><div>Classificação IC</div><div><span id="ciCat" class="badge">—</span></div></div>
+      <div class="kv"><div>CVAI</div><div><span id="cvai">—</span></div></div>
+      <div class="kv"><div>Classificação CVAI</div><div><span id="cvaiCat" class="badge">—</span></div></div>
+    </div>
+    <p class="footnote">Garanta que D1/D2 cruzam o topo e fiquem ~30°–45° em relação ao eixo A–P.</p>
+  </section>
+
+  <!-- Utilidades -->
+  <section class="card">
+    <div class="toolbar">
+      <button id="saveMeta">Salvar dados desta medida (local)</button>
+      <button id="clearMeta">Limpar dados salvos</button>
+      <button id="print">Imprimir/Salvar em PDF</button>
+    </div>
+    <p class="muted">Os dados são salvos apenas no seu dispositivo (localStorage). Este arquivo é 100% offline — pode ser usado em celular e computador.</p>
+  </section>
+</main>
+
+<script>
+// --- Estado geral ---
+const fileInput = document.getElementById('file');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let img = new Image();
+let imgLoaded = false;
+let imgAspect = 3/4; // até carregar a foto
+
+// Segmentos e pontos
+const segments = {
+  A:  { color:'#00d2ff', pts: [] },
+  B:  { color:'#8a6cff', pts: [] },
+  D1: { color:'#2ecc71', pts: [] },
+  D2: { color:'#ff8a5b', pts: [] },
+};
+let activeSeg = 'A';
+let dragging = null;
+let pointerDown = false;
+
+// Campos meta
+const nome = document.getElementById('nome');
+const idade = document.getElementById('idade');
+const dataMedida = document.getElementById('dataMedida');
+const metaOut = document.getElementById('meta');
+
+// Botões
+const segButtons = document.querySelectorAll('.seg');
+const btnReset = document.getElementById('reset');
+const btnUndo = document.getElementById('undo');
+const btnCalc = document.getElementById('calc');
+const btnSaveMeta = document.getElementById('saveMeta');
+const btnClearMeta = document.getElementById('clearMeta');
+const btnPrint = document.getElementById('print');
+
+// --- UI inicial ---
+segButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    segButtons.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeSeg = btn.dataset.seg;
+    draw();
+  });
+});
+
+// --- Canvas responsivo mantendo proporção da imagem ---
+function fitCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const widthPx = Math.floor(rect.width * ratio);
+  const heightPx = Math.floor(rect.width * imgAspect * ratio);
+  canvas.width = widthPx;
+  canvas.height = heightPx;
+  draw();
+}
+window.addEventListener('resize', fitCanvas);
+
+// Carregar arquivo
+fileInput.addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  img.onload = () => {
+    imgLoaded = true;
+    imgAspect = img.naturalHeight / img.naturalWidth;
+    fitCanvas();
+  };
+  img.src = url;
+  clearAll();
+});
+
+// --- Helpers de desenho/cálculo ---
+function drawImageExact() {
+  // Canvas tem mesma proporção da imagem → desenha sem distorcer
+  ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, 0, 0, canvas.width, canvas.height);
+}
+
+function getCanvasPos(evt) {
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+  const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+  return { x: (clientX - rect.left) * ratio, y: (clientY - rect.top) * ratio };
+}
+
+function dist(a,b) { const dx=a.x-b.x, dy=a.y-b.y; return Math.hypot(dx,dy); }
+function ci(width, length) { return length<=0 ? 0 : (width/length)*100; }
+function cvai(d1,d2) { const maxD=Math.max(d1,d2); return maxD<=0?0: Math.abs(d1-d2)/maxD*100; }
+
+function classifyCI(v) {
+  if (v < 75) return ['Dolicocefalia (alongada)','warn'];
+  if (v > 83) return ['Braquicefalia (achatada)','warn'];
+  return ['Mesocefalia (dentro do esperado)','ok'];
+}
+function classifyCVAI(v) {
+  if (v >= 8.75) return ['Severa','bad'];
+  if (v >= 6.25) return ['Moderada','warn'];
+  if (v >= 3.5) return ['Leve','warn'];
+  return ['Sem assimetria relevante','ok'];
+}
+function setBadge(el, label, cls) { el.textContent = label; el.className = 'badge ' + (cls||''); }
+
+function clearAll() {
+  for (const k of Object.keys(segments)) segments[k].pts = [];
+  updateResults(null);
+  draw();
+}
+
+// --- Desenho ---
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (!imgLoaded) {
+    ctx.fillStyle = '#111'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#fff'; ctx.font = `${14*(window.devicePixelRatio||1)}px system-ui`;
+    ctx.fillText('Carregue uma foto para começar', 16, 28);
+    return;
+  }
+  drawImageExact();
+
+  for (const [k,obj] of Object.entries(segments)) {
+    ctx.strokeStyle = obj.color;
+    ctx.fillStyle = obj.color;
+    ctx.lineWidth = 3 * (window.devicePixelRatio||1);
+    const pts = obj.pts;
+    if (pts.length>0) {
+      pts.forEach((p,i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8*(window.devicePixelRatio||1), 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = `${12 * (window.devicePixelRatio||1)}px system-ui`;
+        ctx.fillText(k + (i+1), p.x+8, p.y-8);
+        ctx.fillStyle = obj.color;
+      });
+    }
+    if (pts.length===2) {
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+    }
+  }
+}
+
+// --- Interação mouse/toque ---
+function pointerStart(evt) { pointerDown = true; handlePointer(evt); }
+function pointerMove(evt) { if (pointerDown) handlePointer(evt, true); }
+function pointerEnd() { pointerDown=false; dragging=null; }
+
+canvas.addEventListener('mousedown', pointerStart);
+canvas.addEventListener('mousemove', pointerMove);
+window.addEventListener('mouseup', pointerEnd);
+
+// suporte a toque (mobile)
+canvas.addEventListener('touchstart', (e)=>{ e.preventDefault(); pointerStart(e); }, {passive:false});
+canvas.addEventListener('touchmove', (e)=>{ e.preventDefault(); pointerMove(e); }, {passive:false});
+canvas.addEventListener('touchend', (e)=>{ e.preventDefault(); pointerEnd(); }, {passive:false});
+
+function handlePointer(evt, isMove=false) {
+  if (!imgLoaded) return;
+  const p = getCanvasPos(evt);
+  if (isMove && dragging) {
+    const obj = segments[dragging.seg];
+    obj.pts[dragging.index] = p;
+    draw();
+    return;
+  }
+  // detectar arraste em um ponto existente
+  for (const [k,obj] of Object.entries(segments)) {
+    for (let i=0;i<obj.pts.length;i++) {
+      if (dist(p, obj.pts[i]) < 20*(window.devicePixelRatio||1)) {
+        dragging = {seg:k, index:i};
+        return;
+      }
+    }
+  }
+  // adicionar ponto no segmento ativo
+  const tgt = segments[activeSeg];
+  if (tgt.pts.length < 2) {
+    tgt.pts.push(p);
+    draw();
+  }
+}
+
+btnReset.addEventListener('click', clearAll);
+btnUndo.addEventListener('click', ()=>{
+  const tgt = segments[activeSeg];
+  if (tgt.pts.length>0) { tgt.pts.pop(); draw(); }
+});
+
+// --- Cálculo e resultado ---
+btnCalc.addEventListener('click', ()=>{
+  const A = segments.A.pts, B = segments.B.pts, D1 = segments.D1.pts, D2 = segments.D2.pts;
+  if (A.length<2 || B.length<2 || D1.length<2 || D2.length<2) {
+    alert('Complete os 4 segmentos (A, B, D1 e D2), com 2 pontos cada.');
+    return;
+  }
+  const w = dist(A[0],A[1]);
+  const l = dist(B[0],B[1]);
+  const d1 = dist(D1[0],D1[1]);
+  const d2 = dist(D2[0],D2[1]);
+
+  const ciV = ci(w,l);
+  const cvaiV = cvai(d1,d2);
+  document.getElementById('ci').textContent = ciV.toFixed(1);
+  const [ciLabel, ciClass] = classifyCI(ciV);
+  setBadge(document.getElementById('ciCat'), ciLabel, ciClass);
+  document.getElementById('cvai').textContent = cvaiV.toFixed(2) + '%';
+  const [cvaiLabel, cvaiClass] = classifyCVAI(cvaiV);
+  setBadge(document.getElementById('cvaiCat'), cvaiLabel, cvaiClass);
+
+  updateMetaOut();
+});
+
+function updateResults(x) {
+  if (!x) {
+    document.getElementById('ci').textContent = '—';
+    document.getElementById('ciCat').textContent = '—'; document.getElementById('ciCat').className='badge';
+    document.getElementById('cvai').textContent = '—';
+    document.getElementById('cvaiCat').textContent = '—'; document.getElementById('cvaiCat').className='badge';
+  }
+}
+
+// --- Metadados (nome/idade/data) ---
+function updateMetaOut() {
+  const parts = [];
+  const n = (nome.value || '').trim();
+  const i = (idade.value || '').trim();
+  const d = (dataMedida.value || '').trim();
+  if (n) parts.push(n);
+  if (i) parts.push(i);
+  if (d) parts.push(new Date(d).toLocaleDateString('pt-BR'));
+  metaOut.textContent = parts.length? parts.join(' • ') : '—';
+}
+[nome, idade, dataMedida].forEach(el => el.addEventListener('input', updateMetaOut));
+
+// salvar/restaurar localmente
+const LS_KEY = 'medidorTSB_v1_meta';
+function saveMeta() {
+  const payload = {
+    nome: nome.value || '',
+    idade: idade.value || '',
+    data: dataMedida.value || ''
+  };
+  localStorage.setItem(LS_KEY, JSON.stringify(payload));
+  alert('Dados salvos neste dispositivo.');
+}
+function loadMeta() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.nome!==undefined) nome.value = data.nome;
+    if (data.idade!==undefined) idade.value = data.idade;
+    if (data.data) dataMedida.value = data.data;
+  } catch(e) {}
+  updateMetaOut();
+}
+function clearMeta() {
+  localStorage.removeItem(LS_KEY);
+  nome.value = ''; idade.value = ''; dataMedida.value = '2025-08-09';
+  updateMetaOut();
+}
+
+btnSaveMeta.addEventListener('click', saveMeta);
+btnClearMeta.addEventListener('click', clearMeta);
+btnPrint.addEventListener('click', ()=> window.print());
+
+// inicializar canvas e meta
+(function init(){
+  const rect = canvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(rect.width * ratio);
+  canvas.height = Math.floor(rect.width * (3/4) * ratio);
+  draw();
+  loadMeta();
+})();
+</script>
+</body>
+</html>
